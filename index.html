@@ -24,6 +24,7 @@ button.secondary{background:#4dd2ff;color:#06202b}button:active{transform:scale(
  <span class="pill power" id="puWide">↔️ Wide <span id="puWideT">0</span>s</span>
  <span class="pill power slow" id="puSlow">🐢 Slow <span id="puSlowT">0</span>s</span>
  <span class="pill power" id="puBalls">⚪ Balls ×<span id="puBallsN">1</span></span>
+ <span class="pill power" id="comboPill">🔥 Combo ×<span id="comboN">0</span></span>
 </div>
 <canvas id="c" width="400" height="520" aria-label="Bouncy Ball game"></canvas>
 <div class="controls">
@@ -32,7 +33,7 @@ button.secondary{background:#4dd2ff;color:#06202b}button:active{transform:scale(
  <button id="restartBtn" class="secondary">↻ Restart</button>
 </div>
 <p class="tip">Mouse / finger / ← → keys · Space = pause · Tap canvas to launch<br>
-Power-ups: ↔️ wide paddle · ⚪ multi-ball · 🐢 slow ball · ❤️ extra life</p>
+Power-ups: ↔️ wide paddle · ⚪ multi-ball · 🐢 slow ball · ❤️ extra life<br>🔥 Combo: break bricks back-to-back without touching the paddle for bonus points</p>
 <script>
 'use strict';
 const W=400,H=520,c=document.getElementById('c'),x=c.getContext('2d');
@@ -49,6 +50,7 @@ let score=0,best=+(localStorage.getItem('bouncy-best')||0),level=1,lives=3;
 let balls=[],powerups=[],px=155,pw=90,basePw=90,shake=0,flash=0;
 let particles=[],floaters=[],bricks=[],last=0,keys={};
 let wideTimer=0,slowTimer=0; // seconds remaining, tick only while playing
+let combo=0; // bricks broken since the ball last touched the paddle
 const WIDE_TIME=12,SLOW_TIME=8,MAX_BALLS=4,MAX_LIVES=5,DROP_CHANCE=0.22;
 
 function makeBricks(){
@@ -68,11 +70,11 @@ function clearEffects(){
  px=Math.max(0,Math.min(W-pw,px));
 }
 function resetGame(){
- score=0;level=1;lives=3;basePw=90;px=155;particles=[];floaters=[];
+ score=0;level=1;lives=3;basePw=90;px=155;particles=[];floaters=[];combo=0;
  clearEffects();makeBricks();resetBall();state='ready';sync();draw();
 }
 function nextLevel(){
- level++;basePw=Math.max(68,90-(level-1)*4);clearEffects();
+ level++;combo=0;basePw=Math.max(68,90-(level-1)*4);clearEffects();
  makeBricks();resetBall();state='ready';
  floater('LEVEL '+level+'!',200,300,'#ffcf4d',34);sync();
 }
@@ -87,6 +89,8 @@ function sync(){
  $('puSlowT').textContent=Math.ceil(slowTimer);
  $('puBalls').style.display=balls.length>1?'':'none';
  $('puBallsN').textContent=balls.length;
+ $('comboPill').style.display=combo>=2?'':'none';
+ $('comboN').textContent=combo;
 }
 function burst(pxx,pyy,color,n=14){
  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=1+Math.random()*3;
@@ -153,7 +157,7 @@ c.addEventListener('pointerdown',e=>{movePaddle(e.clientX);if(state!=='playing')
 c.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 
 function loseLife(){
- lives--;shake=12;flash=1;clearEffects();sync();
+ lives--;combo=0;shake=12;flash=1;clearEffects();sync();
  if(lives<=0){state='over';floater('GAME OVER',200,280,'#ff5d73',36);}
  else{resetBall();state='ready';floater(lives+' '+(lives===1?'life':'lives')+' left',200,300,'#fff',24);}
  sync();
@@ -168,7 +172,7 @@ function stepBall(b,dt){
    const rel=(b.x-(px+pw/2))/(pw/2);
    const speed=Math.min(8.5,Math.hypot(b.vx,b.vy)+0.06+(level-1)*0.02);
    const ang=rel*1.05;b.vx=Math.sin(ang)*speed;b.vy=-Math.cos(ang)*speed;
-   b.y=476;burst(b.x,492,'#4dd2ff',6);
+   b.y=476;combo=0;burst(b.x,492,'#4dd2ff',6);
  }
  // bricks
  for(const br of bricks){
@@ -182,7 +186,10 @@ function stepBall(b,dt){
     if(m===overlapT||m===overlapB)b.vy*=-1;else b.vx*=-1;
     burst(b.x,b.y,br.color,br.hp>0?8:18);
     if(br.hp<=0){
-      br.alive=false;addScore(10*level,br.x+br.w/2,br.y,'+'+(10*level));
+      br.alive=false;combo++;
+      const bonus=combo>=2?Math.min(25,(combo-1)*5):0,pts=10*level+bonus;
+      addScore(pts,br.x+br.w/2,br.y,'+'+pts+(bonus?' 🔥×'+combo:''));
+      if(combo===5||combo===10)floater('🔥 COMBO ×'+combo+'!',200,340,'#ff9f43',28);
       maybeDropPowerup(br);
     }else addScore(5,br.x+br.w/2,br.y,'crack +5');
     if(bricks.every(k=>!k.alive)){addScore(100,200,250,'LEVEL CLEAR +100');nextLevel();}
@@ -206,7 +213,7 @@ function step(dt){
    for(const b of balls)stepBall(b,dt/steps);
    const before=balls.length;
    balls=balls.filter(b=>b.y<=H+20);
-   if(balls.length<before)sync();
+   if(balls.length<before){combo=0;sync();}
    if(balls.length===0){burst(px+pw/2,H-10,'#ff5d73',22);loseLife();break;}
  }
  for(const b of balls){b.trail.unshift({x:b.x,y:b.y});if(b.trail.length>14)b.trail.pop();}
